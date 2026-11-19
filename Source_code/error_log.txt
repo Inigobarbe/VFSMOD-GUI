@@ -121,3 +121,43 @@ ValueError: Triangular distribution bound error: Scale must be
                     start value must be smaller than end value
 
 ================================================================================
+Traceback (most recent call last):
+  File "C:\qvfsmod\Source_code\vfsmod-gui.py", line 15462, in run_design_part_one
+    self.move_files_design_analysis()
+  File "C:\qvfsmod\Source_code\vfsmod-gui.py", line 9853, in move_files_design_analysis
+    self.modify_ikw_file_design()
+  File "C:\qvfsmod\Source_code\vfsmod-gui.py", line 15643, in modify_ikw_file_design
+    if length_to_change < actual_length:
+TypeError: '<' not supported between instances of 'str' and 'float'
+
+================================================================================
+Traceback (most recent call last):
+  File "C:\qvfsmod\Source_code\vfsmod-gui.py", line 15462, in run_design_part_one
+    self.move_files_design_analysis()
+  File "C:\qvfsmod\Source_code\vfsmod-gui.py", line 9853, in move_files_design_analysis
+    self.modify_ikw_file_design()
+  File "C:\qvfsmod\Source_code\vfsmod-gui.py", line 15670, in modify_ikw_file_design
+    if length_to_change < actual_length:
+TypeError: '<' not supported between instances of 'str' and 'float'
+
+================================================================================
+Traceback (most recent call last):
+  File "C:\qvfsmod\Source_code\vfsmod-gui.py", line 8403, in update_progress_dialog_design
+    self.run_design_part_two()
+  File "C:\qvfsmod\Source_code\vfsmod-gui.py", line 15496, in run_design_part_two
+    self.df_results_design = self.create_df_design(self.results)
+  File "C:\qvfsmod\Source_code\vfsmod-gui.py", line 9489, in create_df_design
+    df_concat = df_concat[df_concat[input_parameters[k]]==i[k]]
+IndexError: list index out of range
+
+================================================================================
+Traceback (most recent call last):
+  File "C:\qvfsmod\Source_code\vfsmod-gui.py", line 8403, in update_progress_dialog_design
+    self.run_design_part_two()
+  File "C:\qvfsmod\Source_code\vfsmod-gui.py", line 15496, in run_design_part_two
+    self.df_results_design = self.create_df_design(self.results)
+  File "C:\qvfsmod\Source_code\vfsmod-gui.py", line 9489, in create_df_design
+    df_concat = df_concat[df_concat[input_parameters[k]]==i[k]]
+IndexError: list index out of range
+
+================================================================================

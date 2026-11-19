@@ -1,5 +1,5 @@
-File: output\sample.osp                               VFSMOD v4.6.2.1 05/2026
- 
+File: output\sample.osp                               VFSMOD v4.6.3.1 11/2026
+
  Files for this simulation
    File #=  1 code:ikw=inputs\sample.ikw                                                          
    File #=  2 code:irn=inputs\sample.irn                                                          
@@ -12,8 +12,8 @@ File: output\sample.osp                               VFSMOD v4.6.2.1 05/2026
    File #=  9 code:og2=output\sample.og2                                                          
    File #= 10 code:osp=output\sample.osp                                                          
    File #= 11 code:isd=inputs\sample.isd                                                          
- 
- 
+
+
   
        Summary of Buffer Performance Indicators:
   
@@ -25,21 +25,21 @@ File: output\sample.osp                               VFSMOD v4.6.2.1 05/2026
       0.400     = Mean Filter Mannings Roughness (input)
   
       11.62 %   = Ratio of Filter Length to Source Flow Length
-     28.971 mm  = Total Rainfall
-      0.498 m3  = Total Rainfall on Filter
-      1.995 mm  = Total Runoff from Source (mm depth over Source Area)
-      0.295 m3  = Total Runoff from Source
-      0.000 mm  = Total Runoff out from Filter (mm depth over Source+Filter)
-      0.000 m3  = Total Runoff out from Filter
-      0.794 m3  = Total Infiltration in Filter
-      0.000     = Runoff Delivery Ratio
+     72.427 mm  = Total Rainfall
+      1.246 m3  = Total Rainfall on Filter
+     17.397 mm  = Total Runoff from Source (mm depth over Source Area)
+      2.575 m3  = Total Runoff from Source
+     10.411 mm  = Total Runoff out from Filter (mm depth over Source+Filter)
+      1.720 m3  = Total Runoff out from Filter
+      2.101 m3  = Total Infiltration in Filter
+      0.668     = Runoff Delivery Ratio
   
-      24.260 kg = Mass Sediment Input to Filter
-      82.151 g/L= Concentration Sediment in Runoff from source Area
-       0.000 kg = Mass Sediment Output from Filter
-       0.000 g/L= Concentration Sediment in Runoff exiting the Filter
-      24.260 kg = Mass Sediment retained in Filter
-       0.000    = Sediment Delivery Ratio
+     662.350 kg = Mass Sediment Input to Filter
+     257.251 g/L= Concentration Sediment in Runoff from source Area
+     146.042 kg = Mass Sediment Output from Filter
+      84.916 g/L= Concentration Sediment in Runoff exiting the Filter
+     516.308 kg = Mass Sediment retained in Filter
+       0.220    = Sediment Delivery Ratio
   
-       4.25 m   = Effective Filter Length
-       0.05 m   = Wedge Distance
+       4.09 m   = Effective Filter Length
+       0.21 m   = Wedge Distance

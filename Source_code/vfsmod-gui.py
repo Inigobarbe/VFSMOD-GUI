@@ -4288,8 +4288,10 @@ class qvfsmod():
             self.dlg_base.water_quality.setChecked(True)
         else:
             self.dlg_base.water_quality.setChecked(False)
-            
-        
+
+        #Check again if outputs exist (the output texts may not change, so textChanged is not emitted, but the prj has changed)
+        self.check_vfsmod_output_exist()
+
     def add_values_uh_outputs_dialog(self):
         """Method to add .lis output paths and inp to the dialog"""
         path = self.obtain_direction_vfsmod(self.dlg_base.uh_file.text())
@@ -4315,7 +4317,10 @@ class qvfsmod():
                         dictionary[i[:3]].setText(ikw)
             except:
                 pass
-    
+
+        #Check again if outputs exist (the output texts may not change, so textChanged is not emitted, but the lis has changed)
+        self.check_uh_output_exist()
+
     def add_values_inp_dialog(self):
         """Method to add values of the inp to the dialog"""
         path = self.obtain_direction_lis(self.dlg_base.uh_input.text())
@@ -9470,14 +9475,16 @@ class qvfsmod():
             df = pd.concat([df,i], ignore_index=True)
         #Put in the same order as the input values
         new_df = pd.DataFrame(columns=list(results[0].columns))
+        #Each combination is (rainfall, length, spacing), we only keep the values that are in the design
         input_parameters = ["Rainfall (mm)"]
-        combinations_design = [x[0] for x in self.combinations_design]
+        positions = [0]
         if self.dlg_base.design_length.isChecked():
             input_parameters += ["VFS Length (m)"]
-            combinations_design = [[combinations_design[x],self.combinations_design[x][1]] for x in range(len(combinations_design))]
+            positions += [1]
         if self.dlg_base.design_spacing.isChecked():
             input_parameters += ["Vegetation Spacing (cm)"]
-            combinations_design = [[combinations_design[x],self.combinations_design[x][2]] for x in range(len(combinations_design))]
+            positions += [2]
+        combinations_design = [[x[p] for p in positions] for x in self.combinations_design]
         for i in combinations_design:
             df_concat = df.copy()
             for k in range(len(i)): 
@@ -15445,61 +15452,88 @@ class qvfsmod():
         self.dlg_base.design_run.clicked.disconnect(self.run_design_part_one)
         #Variable to end the execution in the design
         self.error_design = False
-        #We first create all the combinations
-        self.combinations_design = self.create_combinations_design()
-        
-        #Error handling
-        if self.error_design:
-            #Connect signal again
+        try:
+            #We first create all the combinations
+            self.combinations_design = self.create_combinations_design()
+
+            #The deterministic design needs at least the interval of the length or of the spacing
+            if not self.error_design and not self.dlg_base.design_length.isChecked() and not self.dlg_base.design_spacing.isChecked():
+                self.warning_message("Check input data\nPlease select the VFS length and/or the vegetation spacing and fill the lower value, upper value and increment of their interval to run the design")
+                self.error_design = True
+
+            #Check base values used when length or spacing are not in the design
+            if not self.error_design and not self.dlg_base.design_length.isChecked():
+                self.error_design = not self.check_base_value_design(self.dlg_base.base_length.text(),"VFS length")
+            if not self.error_design and not self.dlg_base.design_spacing.isChecked():
+                self.error_design = not self.check_base_value_design(self.dlg_base.base_spacing.text(),"vegetation spacing")
+
+            #Error handling
+            if self.error_design:
+                #Connect signal again
+                self.dlg_base.design_run.clicked.connect(self.run_design_part_one)
+                return
+
+            #We create the required files
+            #First we create the folders in case they don't exist
+            self.create_folder_for_design()
+
+            #Move files to design folder
+            self.move_files_design_analysis()
+
+            #Obtain number of pesticides
+            self.number_pesticides = self.obtain_number_pestidides(self.obtain_direction_vfsmod(self.dlg_base.design_vfs_file.text()))
+            #We add the information of the loops to the files and we execute the file
+            self.df_results_design = pd.DataFrame(columns=["Total Runoff from Source (mm depth over Source Area)","Total Runoff from Source (m3)",
+                "Total Runoff out from Filter (mm depth over Source+Filter)","Total Runoff out from Filter (m3)","Total Infiltration in Filter",
+                "Mass Sediment Input to Filter","Concentration Sediment in Runoff from source Area",
+                "Mass Sediment Output from Filter","Concentration Sediment in Runoff exiting the Filter",
+                "Sediment Delivery Ratio","Runoff Delivery Ratio"])
+
+            #Method were the paralelization is achieved
+            self.start_analysis_design()
+        except Exception:
+            #If there is an unexpected error connect signal again so the design can be executed again, then the global handler shows and logs the error
             self.dlg_base.design_run.clicked.connect(self.run_design_part_one)
-            return
-        
-        #We create the required files
-        #First we create the folders in case they don't exist
-        self.create_folder_for_design()
-        
-        #Move files to design folder
-        self.move_files_design_analysis()
-        
-        #Obtain number of pesticides 
-        self.number_pesticides = self.obtain_number_pestidides(self.obtain_direction_vfsmod(self.dlg_base.design_vfs_file.text()))
-        #We add the information of the loops to the files and we execute the file
-        self.df_results_design = pd.DataFrame(columns=["Total Runoff from Source (mm depth over Source Area)","Total Runoff from Source (m3)",
-            "Total Runoff out from Filter (mm depth over Source+Filter)","Total Runoff out from Filter (m3)","Total Infiltration in Filter",
-            "Mass Sediment Input to Filter","Concentration Sediment in Runoff from source Area",
-            "Mass Sediment Output from Filter","Concentration Sediment in Runoff exiting the Filter",
-            "Sediment Delivery Ratio","Runoff Delivery Ratio"])
-        
-        #Method were the paralelization is achieved
-        self.start_analysis_design()
+            raise
     
     def run_design_part_two(self):
         """Second part of design analysis to analyze the results. I have splitted sensitivity running in two because we use Thread method and we need to stop till the thread finishes, if not we get an error"""
-        #Create DataFrame or results
-        self.df_results_design = self.create_df_design(self.results)
-        #Delete all files created for paralelization of design analysis
-        self.delete_files_design()
-
-        #Add results to a csv
         try:
-            self.df_results_design.to_csv(self.obtain_direction_vfsmod(self.dlg_base.name_design_csv.text()), index=False, float_format='%.10f')
-        except PermissionError:
-            self.warning_message(f"{self.obtain_direction_vfsmod(self.dlg_base.name_design_csv.text())} file is opened and Design Analysis data could not be saved")
-            #Connect signal again
+            #Create DataFrame or results
+            self.df_results_design = self.create_df_design(self.results)
+            #Delete all files created for paralelization of design analysis
+            self.delete_files_design()
+
+            #Add results to a csv
+            try:
+                self.df_results_design.to_csv(self.obtain_direction_vfsmod(self.dlg_base.name_design_csv.text()), index=False, float_format='%.10f')
+            except PermissionError:
+                #Close progress bar
+                self.progress_metod(close = True)
+                self.warning_message(f"{self.obtain_direction_vfsmod(self.dlg_base.name_design_csv.text())} file is opened and Design Analysis data could not be saved")
+                #Connect signal again
+                self.dlg_base.design_run.clicked.connect(self.run_design_part_one)
+                return
+            #Close progress bar
+            self.progress_metod(close = True)
+
+            #Add csv vile to the lineedit to finally put the results in the table
+            self.dlg_design_results.design_file.setText(self.dlg_base.name_design_csv.text())
+
+            #Update resutls
+            self.update_design_results()
+        except Exception:
+            #If there is an unexpected error close progress bar and connect signal again so the design can be executed again, then the global handler shows and logs the error
+            try:
+                self.progress_metod(close = True)
+            except Exception:
+                pass
             self.dlg_base.design_run.clicked.connect(self.run_design_part_one)
-            return
-        #Close progress bar
-        self.progress_metod(close = True)
+            raise
 
-        #Add csv vile to the lineedit to finally put the results in the table
-        self.dlg_design_results.design_file.setText(self.dlg_base.name_design_csv.text())
-
-        #Update resutls
-        self.update_design_results()
-        
         #Connect signal again
         self.dlg_base.design_run.clicked.connect(self.run_design_part_one)
-        
+
         #Warning message
         self.warning_message("Design completed succesfully!")
     
@@ -15551,9 +15585,12 @@ class qvfsmod():
                 else:
                     break
         else:
-            start = float(self.dlg_base.start.text())
-            end = float(self.dlg_base.end.text())
-            increment = float(self.dlg_base.increment.text())
+            values = self.check_interval_design(self.dlg_base.start.text(),self.dlg_base.end.text(),
+                self.dlg_base.increment.text(),"rainfall")
+            if values is None:
+                self.error_design = True
+                return
+            start, end, increment = values
             rainfall = [start]
             while True:
                 if rainfall[-1]+increment>end:
@@ -15566,9 +15603,12 @@ class qvfsmod():
                 return
         #LENGTH
         if self.dlg_base.design_length.isChecked():
-            start = float(self.dlg_base.lower_length.text())
-            end = float(self.dlg_base.upper_length.text())
-            increment = float(self.dlg_base.increment_length.text())
+            values = self.check_interval_design(self.dlg_base.lower_length.text(),self.dlg_base.upper_length.text(),
+                self.dlg_base.increment_length.text(),"VFS length")
+            if values is None:
+                self.error_design = True
+                return
+            start, end, increment = values
             length = [start]
             while True:
                 if length[-1]+increment>end:
@@ -15580,9 +15620,12 @@ class qvfsmod():
         
         #SPACING
         if self.dlg_base.design_spacing.isChecked():
-            start = float(self.dlg_base.lower_spacing.text())
-            end = float(self.dlg_base.upper_spacing.text())
-            increment = float(self.dlg_base.increment_spacing.text())
+            values = self.check_interval_design(self.dlg_base.lower_spacing.text(),self.dlg_base.upper_spacing.text(),
+                self.dlg_base.increment_spacing.text(),"vegetation spacing")
+            if values is None:
+                self.error_design = True
+                return
+            start, end, increment = values
             spacing = [start]
             while True:
                 if spacing[-1]+increment>end:
@@ -15594,9 +15637,39 @@ class qvfsmod():
         
         #We create the combinations
         combinations = list(product(rainfall, length, spacing))
-        
+
         return combinations
-    
+
+    def check_interval_design(self,lower,upper,increment,name):
+        """Method to check the interval (lower, upper, increment) of the design. Returns None if it is not correct"""
+        if lower.strip()=="" or upper.strip()=="" or increment.strip()=="":
+            self.warning_message(f"Check input data\nPlease fill the lower value, upper value and increment of the {name} interval")
+            return None
+        try:
+            lower, upper, increment = float(lower), float(upper), float(increment)
+        except ValueError:
+            self.warning_message(f"Check input data\nThe lower value, upper value and increment of the {name} interval must be numbers")
+            return None
+        if increment<=0:
+            self.warning_message(f"Check input data\nThe increment of the {name} interval must be greater than 0")
+            return None
+        if lower>upper:
+            self.warning_message(f"Check input data\nThe lower value of the {name} interval must be smaller than the upper value")
+            return None
+        return lower, upper, increment
+
+    def check_base_value_design(self,value,name):
+        """Method to check the base value used in the design when it is not in the design. Returns False if it is not correct"""
+        try:
+            value = float(value)
+        except ValueError:
+            self.warning_message(f"Check input data\nThe {name} is not included in the design, so its base value is used.\nPlease fill the base {name} with a number or select the {name} interval (lower, upper and increment)")
+            return False
+        if value<=0:
+            self.warning_message(f"Check input data\nThe base {name} must be greater than 0")
+            return False
+        return True
+
     def modify_ikw_file_design(self,value_change=None):
         """Metod to create the .ikw file for the design execution"""
         #First we save the .ikw file path
@@ -15608,6 +15681,7 @@ class qvfsmod():
                 lineas = archivo.readlines()
             if value_change is None:
                 value_change = self.dlg_base.base_length.text()
+            value_change = float(value_change)
             def modify_number_in_string(numbers_str, index, new_value):
                 # Use regex to find all numbers in the string
                 matches = re.findall(r'\S+', numbers_str)
@@ -18231,9 +18305,9 @@ class qvfsmod():
                 <br>
                 Copyright 2024
                 <br>
-                <b>Version 1.0.20</b>
+                <b>Version 1.0.21</b>
                 <br>
-                29/09/2026
+                09/11/2026
             """
         elif sys.platform.startswith("darwin") or sys.platform.startswith("linux"): #macOS
             html_text = f"""
@@ -18252,9 +18326,9 @@ class qvfsmod():
                 <br>
                 Copyright 2024
                 <br>
-                <b>Version 1.0.20</b>
+                <b>Version 1.0.21</b>
                 <br>
-                29/09/2026
+                09/11/2026
             """
         
         
