@@ -8,7 +8,7 @@
   #define MyAppVersion "1.0"
 #endif
 #define MyAppPublisher "Iñigo Barberena"
-#define MyAppURL "https://github.com/Inigobarbe/Vfsmod"
+#define MyAppURL "https://github.com/Inigobarbe/VFSMOD-GUI"
 #define MyAppExeName "vfsmod-gui.exe"
 #ifndef SourceDir
   #define SourceDir "..\..\build_ci\dist\vfsmod-gui"

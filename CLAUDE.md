@@ -1,7 +1,7 @@
 # VFSMOD GUI: contexto del proyecto
 
 Repositorio de la GUI de VFSMOD (Python + PyQt5), autor Iñigo Barberena.
-Remoto: https://github.com/Inigobarbe/Vfsmod (público), rama `master`.
+Remoto: https://github.com/Inigobarbe/VFSMOD-GUI (público), rama `master`.
 Se habla en español con el usuario.
 
 ## Estructura
@@ -13,7 +13,7 @@ Se habla en español con el usuario.
 ## Compilación automática (GitHub Actions)
 `build.yml` se ejecuta en cada push a master que toque `Source_code/**` o `packaging/**`, cada lunes a las 06:00 UTC (solo compila si hay novedades) y a mano con workflow_dispatch.
 - Job `comprobar` (ubuntu): `packaging/sync_upstream.py --info` saca la última release de carpena1/VFSMOD, el último commit y una huella de inputs/ y output/. En la ejecución programada compara la huella con el cuerpo de la última release (`<!-- huella: ... -->`) y, si no hay cambios, no compila.
-- Jobs `windows` (windows-latest), `mac` arm64 (macos-14) y `mac` intel (macos-15-intel): ejecutan `python packaging/build.py --tag ... --ref ... --version ...`. Se usa Python 3.10 con `packaging/requirements-build.txt`. El checkout se hace con `lfs: false`, porque los ejecutables se descargan.
+- Jobs `windows` (windows-latest), `mac` arm64 (macos-15) y `mac` intel (macos-15-intel): ejecutan `python packaging/build.py --tag ... --ref ... --version ...`. Se usa Python 3.10 con `packaging/requirements-build.txt`. El checkout se hace con `lfs: false`, porque los ejecutables se descargan.
 - Job `publicar`: crea la release `v<AAAA.MM.DD>.<run>` con `vfsmod_gui_setup.exe`, `vfsmod_gui_macos_arm64.pkg` y `vfsmod_gui_macos_intel.pkg`.
 
 ## Scripts de packaging
@@ -31,6 +31,6 @@ Se habla en español con el usuario.
 - `sync_upstream.py` está probado en local. La compilación completa (PyInstaller, Inno Setup, pkgbuild) NO se ha probado todavía en GitHub.
 - Token: el token antiguo, que estaba metido en la URL del remoto, se revocó el 15/12/2026. El remoto ya no lleva credenciales (se usa Git Credential Manager). Nunca hay que volver a poner un token en la URL.
 - Pendiente:
-  - Quitar los instaladores grandes de `VFSMOD_GUI_Distributions/` (cuota de LFS) y cambiar el README para que enlace a https://github.com/Inigobarbe/Vfsmod/releases/latest.
+  - Quitar los instaladores grandes de `VFSMOD_GUI_Distributions/` (cuota de LFS) y cambiar el README para que enlace a https://github.com/Inigobarbe/VFSMOD-GUI/releases/latest.
   - Confirmar si la GUI necesita los `sample*.prj` de ejemplo.
   - El runner `macos-15-intel` desaparecerá en algún momento de 2027.

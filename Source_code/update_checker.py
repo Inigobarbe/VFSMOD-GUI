@@ -15,7 +15,7 @@ from PyQt5.QtWidgets import QLabel
 
 from version import VERSION
 
-REPO = "Inigobarbe/Vfsmod"
+REPO = "Inigobarbe/VFSMOD-GUI"
 API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_URL = f"https://github.com/{REPO}/releases/latest"
 

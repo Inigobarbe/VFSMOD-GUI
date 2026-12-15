@@ -18,12 +18,12 @@ Habla en español y sé breve. El usuario irá añadiendo los errores que encuen
 2. Haz commit de todo lo demás, con un mensaje corto en español que diga qué cambia. Luego `git push origin master`. **Nunca pongas un token en la URL del remoto.**
 3. El push lanza el workflow «Compilar y empaquetar» si toca `Source_code/`, `packaging/` o el workflow. Si no toca nada de eso, dile al usuario que lo lance a mano: Actions > Compilar y empaquetar > Run workflow.
 4. Sigue la ejecución. `gh` no está instalado, así que usa la API pública con curl:
-   - `curl -s "https://api.github.com/repos/Inigobarbe/Vfsmod/actions/runs?branch=master&per_page=1"`: mira `status`, `conclusion` y `html_url`.
+   - `curl -s "https://api.github.com/repos/Inigobarbe/VFSMOD-GUI/actions/runs?branch=master&per_page=1"`: mira `status`, `conclusion` y `html_url`.
    - Tarda unos 15-30 minutos. Espera con Monitor o ScheduleWakeup (cada ~5 min), sin dormir en primer plano.
    - Si falla: `curl -s <jobs_url>` para ver qué job y qué paso han fallado. Los logs necesitan autenticación, así que pídele al usuario que pegue el error de la web o díselo con el enlace. Corrige, añade el error a «Errores conocidos» y vuelve al paso 2.
-5. Comprueba la release: `curl -s https://api.github.com/repos/Inigobarbe/Vfsmod/releases/latest`. El `tag_name` debe ser el nuevo y deben estar los 3 assets.
-6. Acaba con una línea: versión publicada y enlace https://github.com/Inigobarbe/Vfsmod/releases/latest.
+5. Comprueba la release: `curl -s https://api.github.com/repos/Inigobarbe/VFSMOD-GUI/releases/latest`. El `tag_name` debe ser el nuevo y deben estar los 3 assets.
+6. Acaba con una línea: versión publicada y enlace https://github.com/Inigobarbe/VFSMOD-GUI/releases/latest.
 
 ## Errores conocidos
 <!-- Formato: síntoma -> causa -> solución -->
-- (vacío de momento)
+- El job «Mac arm64» sale «cancelled», sin pasos y sin runner asignado. Causa probable: el runner `macos-14` ya no está disponible. Solución: usar `macos-15` en `build.yml` (cambiado el 15/12/2026). Si vuelve a pasar, mira los avisos de GitHub sobre imágenes de macOS que se retiran.
