@@ -1,0 +1,189 @@
+# Compila y empaqueta VFSMOD GUI para Windows y Mac (Apple Silicon e Intel)
+# y publica los instaladores en la pestaña "Releases" del repositorio.
+#
+# Se ejecuta:
+#   - Cada vez que haces push a master con cambios en Source_code/ o packaging/.
+#   - Cada lunes a las 06:00 UTC: comprueba si en carpena1/VFSMOD hay una release
+#     nueva de los ejecutables o cambios en inputs/output. Si no hay nada nuevo, no compila.
+#   - A mano: pestaña Actions > "Compilar y empaquetar" > Run workflow.
+
+name: Compilar y empaquetar
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "Source_code/**"
+      - "packaging/**"
+      - ".github/workflows/build.yml"
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: compilar
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.10"
+
+jobs:
+  comprobar:
+    name: Comprobar novedades
+    runs-on: ubuntu-latest
+    outputs:
+      construir: ${{ steps.decidir.outputs.construir }}
+      tag: ${{ steps.upstream.outputs.tag }}
+      sha: ${{ steps.upstream.outputs.sha }}
+      huella: ${{ steps.decidir.outputs.huella }}
+      version: ${{ steps.decidir.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: packaging
+          lfs: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Última release y último commit de carpena1/VFSMOD
+        id: upstream
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          info=$(python packaging/sync_upstream.py --info)
+          echo "$info"
+          echo "tag=$(echo "$info" | jq -r .tag)" >> "$GITHUB_OUTPUT"
+          echo "sha=$(echo "$info" | jq -r .sha)" >> "$GITHUB_OUTPUT"
+          echo "ejemplos=$(echo "$info" | jq -r .ejemplos)" >> "$GITHUB_OUTPUT"
+
+      - name: ¿Hay que compilar?
+        id: decidir
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          huella="vfsmod=${{ steps.upstream.outputs.tag }} ejemplos=${{ steps.upstream.outputs.ejemplos }} gui=${GITHUB_SHA}"
+          echo "huella=$huella" >> "$GITHUB_OUTPUT"
+          echo "version=$(date -u +%Y.%m.%d).${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          anterior=$(gh release view --repo "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null || true)
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && echo "$anterior" | grep -qF "$huella"; then
+            echo "Nada nuevo desde la última release: no se compila."
+            echo "construir=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "construir=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  windows:
+    name: Windows
+    needs: comprobar
+    if: needs.comprobar.outputs.construir == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false   # los ejecutables se descargan de la release del profesor
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: packaging/requirements-build.txt
+
+      - name: Instalar dependencias
+        run: pip install -r packaging/requirements-build.txt
+
+      - name: Instalar Inno Setup (si no está)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Compilar y empaquetar
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python packaging/build.py --tag "${{ needs.comprobar.outputs.tag }}" --ref "${{ needs.comprobar.outputs.sha }}" --version "${{ needs.comprobar.outputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-windows
+          path: build_ci/out/*.exe
+          if-no-files-found: error
+
+  mac:
+    name: Mac ${{ matrix.arq }}
+    needs: comprobar
+    if: needs.comprobar.outputs.construir == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14          # Apple Silicon (arm64)
+            arq: arm64
+          - runner: macos-15-intel    # Intel (x86_64)
+            arq: intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: packaging/requirements-build.txt
+
+      - name: Instalar dependencias
+        run: pip install -r packaging/requirements-build.txt
+
+      - name: Compilar y empaquetar
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python packaging/build.py --tag "${{ needs.comprobar.outputs.tag }}" --ref "${{ needs.comprobar.outputs.sha }}" --version "${{ needs.comprobar.outputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-mac-${{ matrix.arq }}
+          path: build_ci/out/*.pkg
+          if-no-files-found: error
+
+  publicar:
+    name: Publicar release
+    needs: [comprobar, windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Crear la release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${{ needs.comprobar.outputs.version }}"
+          sha="${{ needs.comprobar.outputs.sha }}"
+          cat > notas.md <<EOF
+          Compilación automática de VFSMOD GUI.
+
+          - Windows: \`vfsmod_gui_setup.exe\`
+          - Mac Apple Silicon (M1/M2/M3...): \`vfsmod_gui_macos_arm64.pkg\`
+          - Mac Intel: \`vfsmod_gui_macos_intel.pkg\`
+
+          Ejecutables VFSMOD: [${{ needs.comprobar.outputs.tag }}](https://github.com/carpena1/VFSMOD/releases/tag/${{ needs.comprobar.outputs.tag }})
+          Ejemplos (inputs/output): carpena1/VFSMOD@${sha:0:7}
+          Código de la GUI: ${GITHUB_REPOSITORY}@${GITHUB_SHA:0:7}
+
+          <!-- huella: ${{ needs.comprobar.outputs.huella }} -->
+          EOF
+          gh release create "v$version" out/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "VFSMOD GUI $version" \
+            --notes-file notas.md \
+            --latest

@@ -1,2 +1,5 @@
 *.exe filter=lfs diff=lfs merge=lfs -text
 *.pkg filter=lfs diff=lfs merge=lfs -text
+
+# El script de Mac debe tener finales de línea Unix
+packaging/macos/scripts/* text eol=lf

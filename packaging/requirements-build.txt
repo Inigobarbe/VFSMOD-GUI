@@ -1,0 +1,14 @@
+# Paquetes para compilar VFSMOD GUI (en GitHub Actions y en local).
+# Mismas versiones que tu Anaconda de Windows, salvo PyQt5 y psutil,
+# que se suben para que existan versiones nativas para Mac Apple Silicon.
+numpy==1.23.5
+pandas==1.5.3
+scipy==1.10.0
+matplotlib==3.7.0
+seaborn==0.12.2
+SALib==1.4.7
+psutil==5.9.8
+PyQt5==5.15.11
+pyinstaller==6.12.0
+pyinstaller-hooks-contrib==2025.1
+certifi

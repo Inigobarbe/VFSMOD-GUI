@@ -1,0 +1,29 @@
+---
+name: publicar
+description: Publica una nueva versión de VFSMOD GUI. Hace commit y push a master, sigue la compilación en GitHub Actions y comprueba que la release sale con los tres instaladores. Úsala cuando el usuario escriba /publicar en este repositorio.
+disable-model-invocation: true
+---
+
+# Publicar VFSMOD GUI
+
+Habla en español y sé breve. El usuario irá añadiendo los errores que encuentre en «Errores conocidos».
+
+## Qué es automático (no lo hagas a mano)
+- **Versión y fecha**: las decide el workflow (`AAAA.MM.DD.<run>`). `packaging/build.py` las escribe en `Source_code/version.py` solo mientras compila. En el repo, `version.py` siempre dice `VERSION = "dev"`: **no lo edites**.
+- **Aviso de actualización**: `Source_code/update_checker.py` consulta `releases/latest` al abrir la GUI. Si hay una versión mayor, muestra un enlace pequeño en la barra de estado que descarga el instalador de su plataforma. Por eso los nombres de los assets (`vfsmod_gui_setup.exe`, `vfsmod_gui_macos_arm64.pkg`, `vfsmod_gui_macos_intel.pkg`) no deben cambiar.
+- **Ejemplos y ejecutables**: vienen de carpena1/VFSMOD (`packaging/sync_upstream.py`).
+
+## Pasos
+1. Revisa `git status` y `git diff --stat`. No incluyas `build_ci/`, ni secretos, ni instaladores nuevos en `VFSMOD_GUI_Distributions/`. Si `vfsmod-gui.py` tiene `sys.excepthook = global_exception_handler` sin comentar porque lo dejó una compilación local, avisa al usuario.
+2. Haz commit de todo lo demás, con un mensaje corto en español que diga qué cambia. Luego `git push origin master`. **Nunca pongas un token en la URL del remoto.**
+3. El push lanza el workflow «Compilar y empaquetar» si toca `Source_code/`, `packaging/` o el workflow. Si no toca nada de eso, dile al usuario que lo lance a mano: Actions > Compilar y empaquetar > Run workflow.
+4. Sigue la ejecución. `gh` no está instalado, así que usa la API pública con curl:
+   - `curl -s "https://api.github.com/repos/Inigobarbe/Vfsmod/actions/runs?branch=master&per_page=1"`: mira `status`, `conclusion` y `html_url`.
+   - Tarda unos 15-30 minutos. Espera con Monitor o ScheduleWakeup (cada ~5 min), sin dormir en primer plano.
+   - Si falla: `curl -s <jobs_url>` para ver qué job y qué paso han fallado. Los logs necesitan autenticación, así que pídele al usuario que pegue el error de la web o díselo con el enlace. Corrige, añade el error a «Errores conocidos» y vuelve al paso 2.
+5. Comprueba la release: `curl -s https://api.github.com/repos/Inigobarbe/Vfsmod/releases/latest`. El `tag_name` debe ser el nuevo y deben estar los 3 assets.
+6. Acaba con una línea: versión publicada y enlace https://github.com/Inigobarbe/Vfsmod/releases/latest.
+
+## Errores conocidos
+<!-- Formato: síntoma -> causa -> solución -->
+- (vacío de momento)

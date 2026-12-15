@@ -65,6 +65,8 @@ import traceback
 #LOCAL FILES
 # Initialize Qt resources from file resources.py
 from resources import *
+from version import VERSION, DATE
+from update_checker import start_update_check
 # Import the code for the dialog
 from ui.Qvfsmod_dialog import qvfsmodMainWindow
 from ui.user_defined_storm_type import user_defined_storm_dialog
@@ -1254,9 +1256,6 @@ class qvfsmod():
         #Update uncertainity graph
         self.dlg_base.csv_results_uncertainity.textChanged.connect(self.show_graph_sensitivity_uncertainity)
         
-        
-        # Hacer que el stackedWidget capture eventos de clic
-        self.dlg_base.stackedWidget.mousePressEvent = self.hide_about_image
         
         #When clicking save then close figures settings dialog
         self.dlg_figure_settings.accept.clicked.connect(self.save_figures)
@@ -16414,6 +16413,9 @@ class qvfsmod():
         self.dlg_base.show()
         self.dlg_base.raise_()
         self.dlg_base.activateWindow()
+
+        #Look for a newer version on GitHub (small link in the status bar if there is one)
+        start_update_check(self.dlg_base)
     
     
     def select_directory_vfsmod(self):
@@ -18297,7 +18299,7 @@ class qvfsmod():
                 <b>GUI developer</b>: <br>
                 - Iñigo Barberena Ruiz, Public University of Navarre<br>
                 Contact for Questions or Problems: carpena@ufl.edu<br>
-                This work is licensed under <b>CC BY-ND 4.0</b>
+                This work is licensed under <a href="license"><b>CC BY-ND 4.0</b></a>
                     <img style="height:16px;width:16px;margin-left:3px;vertical-align:text-bottom;" src="images/cc.svg" alt="">
                     <img style="height:16px;width:16px;margin-left:3px;vertical-align:text-bottom;" src="images/by.svg" alt="">
                     <img style="height:16px;width:16px;margin-left:3px;vertical-align:text-bottom;" src="images/nd.svg" alt="">
@@ -18318,7 +18320,7 @@ class qvfsmod():
                 <b>GUI developer</b>: <br>
                 - Iñigo Barberena Ruiz, Public University of Navarre<br>
                 Contact for Questions or Problems: carpena@ufl.edu<br>
-                This work is licensed under <b>CC BY-ND 4.0</b>
+                This work is licensed under <a href="license"><b>CC BY-ND 4.0</b></a>
                     <img style="height:16px;width:16px;margin-left:3px;vertical-align:text-bottom;" src="/Library/Application Support/vfsmod-gui/images/cc.svg" alt="">
                     <img style="height:16px;width:16px;margin-left:3px;vertical-align:text-bottom;" src="/Library/Application Support/vfsmod-gui/images/by.svg" alt="">
                     <img style="height:16px;width:16px;margin-left:3px;vertical-align:text-bottom;" src="/Library/Application Support/vfsmod-gui/images/nd.svg" alt="">
@@ -18332,8 +18334,18 @@ class qvfsmod():
             """
         
         
+        #Version and date (written by packaging/build.py when compiling)
+        if VERSION != "dev":
+            html_text = html_text.replace("Graphical User Interface for VFSMOD and UH<br>",
+                                          f"Graphical User Interface for VFSMOD and UH<br>Version {VERSION} ({DATE})<br>", 1)
         self.dlg_base.label_160.setText(html_text)
         self.dlg_base.label_161.setText(html_text)
+        #Clicking on the license link opens the license text (as the About button does)
+        for label in (self.dlg_base.label_160, self.dlg_base.label_161):
+            label.setTextFormat(Qt.RichText)
+            label.setTextInteractionFlags(Qt.TextBrowserInteraction)
+            label.setOpenExternalLinks(False)
+            label.linkActivated.connect(lambda _link: self.open_license())
         self.dlg_base.label_162.setText("Please select a working directory and project name, then continue by selecting any of the options from the menu above")
         
         self.dlg_base.label_160.setStyleSheet("""

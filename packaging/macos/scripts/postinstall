@@ -1,0 +1,74 @@
+#!/bin/bash
+# postinstall del .pkg de VFSMOD GUI para Mac. Es el tuyo (el del proyecto de
+# Packages vfsmod-w.pkgproj) con tres retoques, marcados con "CAMBIO":
+#  - si se cancela el diálogo, se usa ~/Documents en vez de copiar a "/vfsmod-gui";
+#  - la copia del usuario pasa a ser suya (antes quedaba de root);
+#  - se quita la cuarentena a los ejecutables y a la app.
+
+number_cpus=$(sysctl -n hw.logicalcpu)
+
+# Fixed folder in /Library/Application Support
+LIB_FOLDER="/Library/Application Support/vfsmod-gui"
+
+# Make sure the executables folder exists
+mkdir -p "$LIB_FOLDER/executables"
+
+# Create the scripts in the Library folder
+for ((i=0; i<=number_cpus*5; i++)); do
+    echo "#!/bin/bash" > "$LIB_FOLDER/executables/execution_uh_${i}.sh"
+    echo "#!/bin/bash" > "$LIB_FOLDER/executables/execution_vfs_${i}.sh"
+done
+
+# --- Detección de chip y renombrado de ejecutables ---
+# (el .pkg de GitHub ya trae uh y vfsm con el nombre final; esto se deja por si acaso)
+ARCH=$(uname -m)
+EXEC_DIR="$LIB_FOLDER/executables"
+
+if [ "$ARCH" = "arm64" ]; then
+    [ -f "$EXEC_DIR/uh_mac" ] && mv "$EXEC_DIR/uh_mac" "$EXEC_DIR/uh"
+    [ -f "$EXEC_DIR/vfsm_mac" ] && mv "$EXEC_DIR/vfsm_mac" "$EXEC_DIR/vfsm"
+    rm -f "$EXEC_DIR/uh_intel" "$EXEC_DIR/vfsm_intel"
+elif [ "$ARCH" = "x86_64" ]; then
+    [ -f "$EXEC_DIR/uh_intel" ] && mv "$EXEC_DIR/uh_intel" "$EXEC_DIR/uh"
+    [ -f "$EXEC_DIR/vfsm_intel" ] && mv "$EXEC_DIR/vfsm_intel" "$EXEC_DIR/vfsm"
+    rm -f "$EXEC_DIR/uh_mac" "$EXEC_DIR/vfsm_mac"
+fi
+
+[ -f "$EXEC_DIR/uh" ] && chmod +x "$EXEC_DIR/uh"
+[ -f "$EXEC_DIR/vfsm" ] && chmod +x "$EXEC_DIR/vfsm"
+
+# Set full permissions in Library folder (as before)
+chmod -R 777 "$LIB_FOLDER"
+
+# CAMBIO: quitar la cuarentena para que macOS deje ejecutar uh y vfsm
+xattr -dr com.apple.quarantine "$LIB_FOLDER" 2>/dev/null
+xattr -dr com.apple.quarantine "/Applications/vfsmod-gui.app" 2>/dev/null
+
+# Ask the user to choose the installation folder
+DEST=$(osascript <<'EOF'
+try
+    set theFolder to choose folder with prompt "Please select the working directory to run vfsmod-gui:"
+    POSIX path of theFolder
+on error
+    return ""
+end try
+EOF
+)
+
+# CAMBIO: usuario que está instalando (para la carpeta por defecto y los permisos)
+USUARIO=$(stat -f%Su /dev/console)
+CASA=$(dscl . -read "/Users/$USUARIO" NFSHomeDirectory 2>/dev/null | awk '{print $2}')
+if [ -z "$DEST" ]; then
+    DEST="${CASA:-/Users/Shared}/Documents"
+fi
+DEST="${DEST%/}"
+
+# Copy the Library folder to the chosen destination
+/usr/bin/ditto "$LIB_FOLDER" "$DEST/vfsmod-gui"
+[ -n "$USUARIO" ] && [ "$USUARIO" != "root" ] && chown -R "$USUARIO" "$DEST/vfsmod-gui"
+
+# Save the chosen installation directory into a text file inside the Library folder
+echo "$DEST/vfsmod-gui" > "$LIB_FOLDER/installation_directory.txt"
+chmod 666 "$LIB_FOLDER/installation_directory.txt"
+
+exit 0
