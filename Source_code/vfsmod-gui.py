@@ -18307,9 +18307,9 @@ class qvfsmod():
                 <br>
                 Copyright 2024
                 <br>
-                <b>Version 1.0.21</b>
+                <b>Version __VERSION__</b>
                 <br>
-                09/11/2026
+                __DATE__
             """
         elif sys.platform.startswith("darwin") or sys.platform.startswith("linux"): #macOS
             html_text = f"""
@@ -18328,16 +18328,14 @@ class qvfsmod():
                 <br>
                 Copyright 2024
                 <br>
-                <b>Version 1.0.21</b>
+                <b>Version __VERSION__</b>
                 <br>
-                09/11/2026
+                __DATE__
             """
         
         
         #Version and date (written by packaging/build.py when compiling)
-        if VERSION != "dev":
-            html_text = html_text.replace("Graphical User Interface for VFSMOD and UH<br>",
-                                          f"Graphical User Interface for VFSMOD and UH<br>Version {VERSION} ({DATE})<br>", 1)
+        html_text = html_text.replace("__VERSION__", VERSION).replace("__DATE__", DATE)
         self.dlg_base.label_160.setText(html_text)
         self.dlg_base.label_161.setText(html_text)
         #Clicking on the license link opens the license text (as the About button does)

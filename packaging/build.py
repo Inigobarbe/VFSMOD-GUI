@@ -96,7 +96,7 @@ def escribir_version(version):
     """Pone la versión y la fecha en Source_code/version.py, que la GUI muestra en
     'About' y usa para avisar de versiones nuevas (update_checker.py)."""
     titulo(f"Versión {version}")
-    fecha = datetime.date.today().isoformat()
+    fecha = datetime.date.today().strftime("%d/%m/%Y")  # formato europeo, p. ej. 15/12/2026
     (SRC / "version.py").write_text(
         "# -*- coding: utf-8 -*-\n# Generado por packaging/build.py\n"
         f'VERSION = "{version}"\nDATE = "{fecha}"\n', encoding="utf-8")

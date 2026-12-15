@@ -1,0 +1,5 @@
+#!/bin/bash
+# Borra la app de la versión anterior antes de instalar la nueva, para que no
+# queden librerías viejas mezcladas con las nuevas (p. ej. psutil).
+rm -rf "/Applications/vfsmod-gui.app"
+exit 0

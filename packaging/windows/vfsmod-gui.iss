@@ -47,6 +47,11 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[InstallDelete]
+; Borra las librerías de la versión anterior (si no, quedan .pyd viejos, p. ej. psutil, que rompen el arranque).
+; Solo _internal: inputs/, output/ y demás carpetas del usuario no se tocan.
+Type: filesandordirs; Name: "{app}\_internal"
+
 [Files]
 ; build.py ya deja en SourceDir solo lo que hay que instalar
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
