@@ -12,3 +12,6 @@ PyQt5==5.15.11
 pyinstaller==6.12.0
 pyinstaller-hooks-contrib==2025.1
 certifi
+# setuptools >= 71 (pkg_resources -> jaraco.context) needs backports.tarfile on Python < 3.12;
+# without it the Mac app fails at startup with "No module named 'backports'"
+backports.tarfile

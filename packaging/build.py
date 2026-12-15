@@ -47,7 +47,7 @@ HIDDEN_IMPORTS = ["pandas", "numpy", "PyQt5.uic", "PyQt5.QtWidgets", "multiproce
                   "multiprocessing.Pool", "pathlib", "matplotlib.backends.backend_pdf",
                   "matplotlib.backends.backend_agg", "matplotlib.backends.backend_tkagg",
                   "matplotlib.backends.backend_ps", "matplotlib.backends.backend_svg",
-                  "matplotlib.pyplot"]
+                  "matplotlib.pyplot", "backports.tarfile"]
 HIDDEN_IMPORTS_MAC = ["scipy._lib.messagestream", "scipy.special.cython_special",
                       "scipy.optimize._highs.pyhighs", "scipy.linalg._matfuncs_sqrtm_triu"]
 

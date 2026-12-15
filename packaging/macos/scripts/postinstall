@@ -71,4 +71,19 @@ DEST="${DEST%/}"
 echo "$DEST/vfsmod-gui" > "$LIB_FOLDER/installation_directory.txt"
 chmod 666 "$LIB_FOLDER/installation_directory.txt"
 
+# CAMBIO: preguntar si se abre el programa al terminar (botones Open / Close).
+# Se abre como el usuario, no como root. Si el diálogo falla, no se abre.
+RESPUESTA=$(osascript <<'EOF'
+try
+    set r to display dialog "VFSMOD GUI has been installed. Open it now?" buttons {"Close", "Open"} default button "Open" with title "VFSMOD GUI"
+    button returned of r
+on error
+    return "Close"
+end try
+EOF
+)
+if [ "$RESPUESTA" = "Open" ] && [ -n "$USUARIO" ] && [ "$USUARIO" != "root" ]; then
+    launchctl asuser "$(id -u "$USUARIO")" sudo -u "$USUARIO" open "/Applications/vfsmod-gui.app" >/dev/null 2>&1 &
+fi
+
 exit 0
