@@ -43,7 +43,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: packaging
+          sparse-checkout: |
+            packaging/
+            Source_code/version.py
+          sparse-checkout-cone-mode: false
           lfs: false
 
       - uses: actions/setup-python@v5
@@ -68,7 +71,16 @@ jobs:
         run: |
           huella="vfsmod=${{ steps.upstream.outputs.tag }} ejemplos=${{ steps.upstream.outputs.ejemplos }} gui=${GITHUB_SHA}"
           echo "huella=$huella" >> "$GITHUB_OUTPUT"
-          echo "version=$(date -u +%Y.%m.%d).${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          # Versión convencional (p. ej. 1.0.22) de Source_code/version.py; /publicar la sube.
+          # Si ya hay una release con esa versión (ejecución del lunes o push sin subirla),
+          # se añade el número de ejecución: 1.0.22.57
+          version=$(sed -n 's/^VERSION = "\(.*\)".*/\1/p' Source_code/version.py)
+          if [ -z "$version" ]; then echo "No se encuentra VERSION en Source_code/version.py"; exit 1; fi
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            version="$version.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "Versión: $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           anterior=$(gh release view --repo "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null || true)
           if [ "$GITHUB_EVENT_NAME" = "schedule" ] && echo "$anterior" | grep -qF "$huella"; then
             echo "Nada nuevo desde la última release: no se compila."
@@ -169,17 +181,36 @@ jobs:
           version="${{ needs.comprobar.outputs.version }}"
           sha="${{ needs.comprobar.outputs.sha }}"
           cat > notas.md <<EOF
-          Compilación automática de VFSMOD GUI.
+          Graphical User Interface for **VFSMOD** (Vegetative Filter Strip Modeling System) and **UH** (source-area runoff and sediment generator).
 
-          - Windows: \`vfsmod_gui_setup.exe\`
-          - Mac Apple Silicon (M1/M2/M3...): \`vfsmod_gui_macos_arm64.pkg\`
-          - Mac Intel: \`vfsmod_gui_macos_intel.pkg\`
+          VFSMOD is a field-scale, mechanistic, storm-based model that simulates runoff, infiltration, sediment and pesticide transport through vegetative filter strips (buffers). The GUI lets you build the input files, run VFSMOD and UH, and view the results, and it adds filter-strip design, calibration, sensitivity analysis and uncertainty analysis.
 
-          Ejecutables VFSMOD: [${{ needs.comprobar.outputs.tag }}](https://github.com/carpena1/VFSMOD/releases/tag/${{ needs.comprobar.outputs.tag }})
-          Ejemplos (inputs/output): carpena1/VFSMOD@${sha:0:7}
-          Código de la GUI: ${GITHUB_REPOSITORY}@${GITHUB_SHA:0:7}
+          **Model developers:** Rafael Muñoz-Carpena (University of Florida) and John E. Parsons (North Carolina State University).
+          **GUI developer:** Iñigo Barberena Ruiz (Public University of Navarre).
 
-          <!-- huella: ${{ needs.comprobar.outputs.huella }} -->
+          ### Downloads
+          | System | Installer |
+          |---|---|
+          | Windows (64-bit) | \`vfsmod_gui_setup.exe\` |
+          | Mac with Apple Silicon (M1, M2, M3...) | \`vfsmod_gui_macos_arm64.pkg\` |
+          | Mac with Intel processor | \`vfsmod_gui_macos_intel.pkg\` |
+
+          Not sure which Mac you have? Apple menu > About This Mac: "Chip: Apple M..." means Apple Silicon; "Processor: Intel" means Intel.
+
+          ### Installation notes
+          - Installing over a previous version is fine: the installer replaces the old program files and keeps your input and output folders.
+          - Windows may show a SmartScreen warning ("Windows protected your PC"): click **More info > Run anyway**.
+          - macOS may block the package because it is not notarized: right-click the \`.pkg\` and choose **Open**, or go to **System Settings > Privacy & Security** and click **Open Anyway**.
+          - Once installed, the program tells you when a new version is available.
+
+          ### Contents
+          - VFSMOD and UH executables: [${{ needs.comprobar.outputs.tag }}](https://github.com/carpena1/VFSMOD/releases/tag/${{ needs.comprobar.outputs.tag }})
+          - Example projects (inputs/output): carpena1/VFSMOD@${sha:0:7}
+          - GUI source code: ${GITHUB_REPOSITORY}@${GITHUB_SHA:0:7}
+
+          Contact for questions or problems: carpena@ufl.edu. Licensed under CC BY-ND 4.0.
+
+          <!-- fingerprint: ${{ needs.comprobar.outputs.huella }} -->
           EOF
           gh release create "v$version" out/* \
             --repo "$GITHUB_REPOSITORY" \

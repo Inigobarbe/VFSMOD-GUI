@@ -92,6 +92,14 @@ def activar_error_handling():
     print("Error handling comprobado")
 
 
+def leer_version():
+    """VERSION de Source_code/version.py (versión convencional, p. ej. 1.0.22)."""
+    for linea in (SRC / "version.py").read_text(encoding="utf-8").splitlines():
+        if linea.startswith("VERSION"):
+            return linea.split("=", 1)[1].strip().strip('"')
+    raise RuntimeError("No se encuentra VERSION en Source_code/version.py")
+
+
 def escribir_version(version):
     """Pone la versión y la fecha en Source_code/version.py, que la GUI muestra en
     'About' y usa para avisar de versiones nuevas (update_checker.py)."""
@@ -213,8 +221,8 @@ def main():
     p.add_argument("--no-sync", action="store_true", help="No descargar nada de carpena1/VFSMOD")
     p.add_argument("--tag", help="Release de carpena1/VFSMOD a usar (por defecto la última)")
     p.add_argument("--ref", default="main", help="Commit de carpena1/VFSMOD para inputs/output")
-    p.add_argument("--version", default=datetime.date.today().strftime("%Y.%m.%d"),
-                   help="Versión que se pone al instalador")
+    p.add_argument("--version", default=leer_version(),
+                   help="Versión (por defecto la de Source_code/version.py, p. ej. 1.0.22)")
     a = p.parse_args()
 
     if not a.no_sync:

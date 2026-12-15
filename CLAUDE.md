@@ -14,7 +14,7 @@ Se habla en español con el usuario.
 `build.yml` se ejecuta en cada push a master que toque `Source_code/**` o `packaging/**`, cada lunes a las 06:00 UTC (solo compila si hay novedades) y a mano con workflow_dispatch.
 - Job `comprobar` (ubuntu): `packaging/sync_upstream.py --info` saca la última release de carpena1/VFSMOD, el último commit y una huella de inputs/ y output/. En la ejecución programada compara la huella con el cuerpo de la última release (`<!-- huella: ... -->`) y, si no hay cambios, no compila.
 - Jobs `windows` (windows-latest), `mac` arm64 (macos-15) y `mac` intel (macos-15-intel): ejecutan `python packaging/build.py --tag ... --ref ... --version ...`. Se usa Python 3.10 con `packaging/requirements-build.txt`. El checkout se hace con `lfs: false`, porque los ejecutables se descargan.
-- Job `publicar`: crea la release `v<AAAA.MM.DD>.<run>` con `vfsmod_gui_setup.exe`, `vfsmod_gui_macos_arm64.pkg` y `vfsmod_gui_macos_intel.pkg`.
+- Job `publicar`: crea la release `v<VERSION>` (versión convencional de `Source_code/version.py`, p. ej. 1.0.22, que sube `/publicar`) con `vfsmod_gui_setup.exe`, `vfsmod_gui_macos_arm64.pkg` y `vfsmod_gui_macos_intel.pkg`.
 
 ## Scripts de packaging
 - `packaging/sync_upstream.py`: descarga del repo del profesor https://github.com/carpena1/VFSMOD:

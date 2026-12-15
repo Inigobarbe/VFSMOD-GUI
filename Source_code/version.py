@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-# Version of VFSMOD GUI. packaging/build.py rewrites this file when compiling,
-# so the installed program carries the same version as its GitHub release
-# (vYYYY.MM.DD.N). "dev" means running from source: no update check.
-VERSION = "dev"
+# Version of VFSMOD GUI (conventional: MAJOR.MINOR.PATCH). /publicar raises it
+# before each release; the GitHub workflow uses it as the release tag (v1.0.22).
+# packaging/build.py fills DATE (DD/MM/YYYY) when compiling.
+VERSION = "1.0.22"
 DATE = ""
