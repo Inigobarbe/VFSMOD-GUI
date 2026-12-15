@@ -167,6 +167,55 @@ def empaquetar_windows(version):
     return SALIDA / "vfsmod_gui_setup.exe"
 
 
+CPU_MACHO = {0x0100000C: "arm64", 0x01000007: "x86_64"}
+
+
+def arquitecturas_macho(ruta):
+    """Arquitecturas de un binario Mach-O (vacío si no lo es)."""
+    try:
+        with open(ruta, "rb") as f:
+            cab = f.read(4096)
+    except OSError:
+        return set()
+    if len(cab) < 8:
+        return set()
+    if cab[:4] == b"\xcf\xfa\xed\xfe":  # Mach-O de 64 bits (little endian)
+        return {CPU_MACHO.get(int.from_bytes(cab[4:8], "little"), "otra")}
+    if cab[:4] == b"\xca\xfe\xba\xbe":  # binario universal (fat)
+        n = int.from_bytes(cab[4:8], "big")
+        if n > 20:  # las clases de Java usan la misma firma
+            return set()
+        return {CPU_MACHO.get(int.from_bytes(cab[8 + 20 * i:12 + 20 * i], "big"), "otra")
+                for i in range(n)}
+    return set()
+
+
+def comprobar_arquitectura(app, arq):
+    """Falla si algún binario de la .app no trae la arquitectura de esta máquina.
+    Evita publicar como Apple Silicon una app Intel (necesitaría Rosetta, que
+    Apple está retirando) o al revés."""
+    titulo(f"Comprobando que todos los binarios de la app son {arq}")
+    malos, total = [], 0
+    for ruta in app.rglob("*"):
+        if ruta.is_symlink() or not ruta.is_file():
+            continue
+        # executables/ va dentro como datos con uh/vfsm de todas las plataformas; en Mac
+        # la GUI usa los de /Library/Application Support (solo los de esta arquitectura)
+        if "executables" in ruta.relative_to(app).parts:
+            continue
+        archs = arquitecturas_macho(ruta)
+        if not archs:
+            continue
+        total += 1
+        if arq not in archs:
+            malos.append(f"{ruta.relative_to(app)} ({', '.join(sorted(archs))})")
+    print(f"{total} binarios Mach-O, {len(malos)} sin {arq}")
+    if malos:
+        for m in malos[:50]:
+            print("  " + m)
+        raise RuntimeError(f"Hay {len(malos)} binarios que no son {arq}: la app no sería nativa")
+
+
 def empaquetar_mac(version):
     app = DIST / "vfsmod-gui.app"
     if not app.exists():
@@ -175,6 +224,8 @@ def empaquetar_mac(version):
     arq = platform.machine()  # arm64 (Apple Silicon) o x86_64 (Intel)
     sufijo = "mac" if arq == "arm64" else "intel"
     nombre_arq = "arm64" if arq == "arm64" else "intel"
+
+    comprobar_arquitectura(app, arq)
 
     titulo(f"Montando el paquete de Mac ({nombre_arq})")
     raiz_pkg = TRABAJO / "pkgroot"
