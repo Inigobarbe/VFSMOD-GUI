@@ -55,6 +55,7 @@ from libraries.SALib.analyze.fast import analyze as analyze_fast
 #Interference factor (number of harmonics) of FAST. It must be the same in sample_fast and analyze_fast, otherwise S1 and ST are read at wrong frequencies
 FAST_M = 4
 
+import functools
 import math
 import os
 import sys
@@ -128,16 +129,34 @@ from ui.user_defined_storm_type_french import user_defined_storm_dialog_french
 
 
 #Detection of non expected errors
-LOG_PATH = os.path.join(os.getcwd(), "error_log.txt")
+def obtain_log_path():
+    """Writable path for the error log. A Mac app opened from Finder starts with "/" as working
+    directory, which cannot be written, so on Mac the log goes to ~/Library/Logs/vfsmod-gui"""
+    if sys.platform.startswith("darwin"):
+        folder = os.path.join(os.path.expanduser("~"), "Library", "Logs", "vfsmod-gui")
+    else:
+        folder = os.getcwd()
+    try:
+        os.makedirs(folder, exist_ok=True)
+        if os.access(folder, os.W_OK):
+            return os.path.join(folder, "error_log.txt")
+    except OSError:
+        pass
+    return os.path.join(os.path.expanduser("~"), "vfsmod-gui_error_log.txt")
 
-  
+LOG_PATH = obtain_log_path()
+
+
 def global_exception_handler(exctype, value, tb):
     tb_str = "".join(traceback.format_exception(exctype, value, tb))
-    
-    # Guardar en log (PRIMERO)
-    with open(LOG_PATH, "a", encoding="utf-8") as log_file:
-        log_file.write(tb_str)
-        log_file.write("\n" + "=" * 80 + "\n")
+
+    # Guardar en log (PRIMERO). If the log cannot be written the message must still be shown
+    try:
+        with open(LOG_PATH, "a", encoding="utf-8") as log_file:
+            log_file.write(tb_str)
+            log_file.write("\n" + "=" * 80 + "\n")
+    except OSError:
+        pass
 
     print(tb_str)
 
@@ -161,6 +180,39 @@ def global_exception_handler(exctype, value, tb):
  
     
 sys.excepthook = global_exception_handler
+
+
+def reconnect_on_error(button_path, slot_name):
+    """Decorator for the methods that start or finish an analysis. Those methods disconnect the run
+    button so it cannot be clicked twice and connect it again when they end. If an unexpected error
+    happened in between, the button stayed disconnected and clicking it again did nothing. With this
+    decorator the error is shown, the progress bar is closed and the button is connected again.
+    button_path: attributes from self to the button, e.g. "dlg_base.accept"
+    slot_name: name of the method connected to the button"""
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(self, *args):  #args ignored: clicked signal sends "checked"
+            try:
+                return func(self)
+            except Exception:
+                exc_info = sys.exc_info()
+                try:
+                    if getattr(self, "progress_dialog", None) is not None:
+                        self.progress_dialog.close()
+                except Exception:
+                    pass
+                button = self
+                for attribute in button_path.split("."):
+                    button = getattr(button, attribute)
+                slot = getattr(self, slot_name)
+                try:
+                    button.clicked.disconnect(slot)  #avoid connecting it twice
+                except TypeError:
+                    pass
+                button.clicked.connect(slot)
+                global_exception_handler(*exc_info)
+        return wrapper
+    return decorator
 
 
 
@@ -8528,6 +8580,7 @@ class qvfsmod():
     
     
     
+    @reconnect_on_error("dlg_calibration_sensitivity_hydrograph.accept", "run_sensitivity_analysis_calibration_part_one")
     def run_sensitivity_analysis_calibration_part_one(self):
         """Method to run whole sensitivity analysis for calibration"""
         #After clicking to run disconnect it because if it is clicked twice then it can give error
@@ -8623,6 +8676,7 @@ class qvfsmod():
         self.start_analysis_sensitivity_calibration()
     
     
+    @reconnect_on_error("dlg_base.accept_design", "run_sensitivity_analysis_part_one_design")
     def run_sensitivity_analysis_part_one_design(self):
         """Method to run whole sensitivity analysis"""
         #After clicking to run disconnect it because if it is clicked twice then it can give error
@@ -8859,6 +8913,7 @@ class qvfsmod():
                     error_parameters.append(i)
             return error_parameters
     
+    @reconnect_on_error("dlg_base.accept", "run_sensitivity_analysis_part_one")
     def run_sensitivity_analysis_part_one(self):
         """Method to run whole sensitivity analysis"""
         #After clicking to run disconnect it because if it is clicked twice then it can give error
@@ -8996,6 +9051,7 @@ class qvfsmod():
         #Method were the paralelization is achieved
         self.start_analysis_sensitivity()
         
+    @reconnect_on_error("dlg_calibration_sensitivity_hydrograph.accept", "run_sensitivity_analysis_calibration_part_one")
     def run_sensitivity_analysis_calibration_part_two(self):
         """Second part of sensitivity analysis to analyze the results. I have splitted sensitivity running
         in two because we use Thread method and we need to stop till the thread finishes, if not we get an error"""
@@ -9111,6 +9167,7 @@ class qvfsmod():
         except Exception as e:
             return str(e)
     
+    @reconnect_on_error("dlg_base.accept", "run_sensitivity_analysis_part_one")
     def run_sensitivity_analysis_part_two(self):
         """Second part of sensitivity analysis for calibration to analyze the results. I have splitted sensitivity running
         in two because we use Thread method and we need to stop till the thread finishes, if not we get an error"""
@@ -9240,6 +9297,7 @@ class qvfsmod():
             self.warning_message("Sensitivity analysis completed succesfully!")
     
     
+    @reconnect_on_error("dlg_base.accept_design", "run_sensitivity_analysis_part_one_design")
     def run_sensitivity_analysis_part_two_design(self):
         """Second part of sensitivity analysis for calibration to analyze the results. I have splitted sensitivity running
         in two because we use Thread method and we need to stop till the thread finishes, if not we get an error"""
@@ -9642,6 +9700,7 @@ class qvfsmod():
         return df     
             
     
+    @reconnect_on_error("dlg_base.run_uncertainity", "run_uncertainity_analysis_part_one")
     def run_uncertainity_analysis_part_one(self):
         """Method to run parallel processing of uncertainity analysis"""
         #After clicking to run disconnect it because if it is clicked twice then it can give error
@@ -9718,6 +9777,7 @@ class qvfsmod():
         self.start_analysis_uncertainity()
         
         
+    @reconnect_on_error("dlg_base.run_uncertainity", "run_uncertainity_analysis_part_one")
     def run_uncertainity_analysis_part_two(self):
         """Second part of uncertainity analysis to analyze the results. I have splitted uncertainity running
         in two because we use Thread method and we need to stop till the thread finishes, if not we get an error"""
@@ -15445,6 +15505,7 @@ class qvfsmod():
         except:
             pass
     
+    @reconnect_on_error("dlg_base.design_run", "run_design_part_one")
     def run_design_part_one(self):
         """Method to run the design"""
         #After clicking to run disconnect it because if it is clicked twice then it can give error
@@ -15495,6 +15556,7 @@ class qvfsmod():
             self.dlg_base.design_run.clicked.connect(self.run_design_part_one)
             raise
     
+    @reconnect_on_error("dlg_base.design_run", "run_design_part_one")
     def run_design_part_two(self):
         """Second part of design analysis to analyze the results. I have splitted sensitivity running in two because we use Thread method and we need to stop till the thread finishes, if not we get an error"""
         try:
