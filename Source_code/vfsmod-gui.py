@@ -201,18 +201,25 @@ def reconnect_on_error(button_path, slot_name):
                         self.progress_dialog.close()
                 except Exception:
                     pass
-                button = self
-                for attribute in button_path.split("."):
-                    button = getattr(button, attribute)
-                slot = getattr(self, slot_name)
-                try:
-                    button.clicked.disconnect(slot)  #avoid connecting it twice
-                except TypeError:
-                    pass
-                button.clicked.connect(slot)
+                reconnect_button(self, button_path, slot_name)
                 global_exception_handler(*exc_info)
         return wrapper
     return decorator
+
+
+def reconnect_button(owner, button_path, slot_name):
+    """Connect again the run button of an analysis, without connecting it twice.
+    button_path: attributes from owner to the button, e.g. "dlg_base.accept"
+    slot_name: name of the method of owner connected to the button"""
+    button = owner
+    for attribute in button_path.split("."):
+        button = getattr(button, attribute)
+    slot = getattr(owner, slot_name)
+    try:
+        button.clicked.disconnect(slot)  #avoid connecting it twice
+    except TypeError:
+        pass
+    button.clicked.connect(slot)
 
 
 
@@ -8423,6 +8430,39 @@ class qvfsmod():
                 self.dlg_base.file_save_design.setText(os.path.normpath(text))
     
     
+    def start_parallel_analysis(self, button_path, slot_name, delete_files):
+        """Start the thread of an analysis (self.sensitivity_thread) and make the Cancel button of the progress bar stop it.
+        button_path and slot_name: run button of the analysis and method connected to it
+        delete_files: method that deletes the temporary files of the analysis"""
+        self.analysis_running = True
+        self.progress_dialog.canceled.connect(lambda: self.cancel_analysis(button_path, slot_name, delete_files))
+        self.sensitivity_thread.start()
+
+    def cancel_analysis(self, button_path, slot_name, delete_files):
+        """Cancel button of the progress bar. The progress bar is also closed when an analysis
+        finishes or gives an error, so it only does something if the analysis is running"""
+        if not getattr(self, "analysis_running", False):
+            return
+        self.analysis_running = False
+        self.cancel_finished = False
+        thread = self.sensitivity_thread
+        thread.finished.connect(lambda: self.finish_cancel_analysis(button_path, slot_name, delete_files))
+        thread.cancel()
+        if thread.isFinished():
+            self.finish_cancel_analysis(button_path, slot_name, delete_files)
+
+    def finish_cancel_analysis(self, button_path, slot_name, delete_files):
+        """When the processes of the cancelled analysis have stopped: delete the temporary files and connect the run button again"""
+        if self.cancel_finished:
+            return
+        self.cancel_finished = True
+        try:
+            delete_files()
+        except Exception:
+            pass #they are created again in the next run
+        reconnect_button(self, button_path, slot_name)
+        self.warning_message("Analysis cancelled")
+
     def start_analysis_design(self):
         """Method to execute the class to paralelization of design analysis. A class like that 
         has to be used because we need QTrhead to add progress bar"""
@@ -8439,18 +8479,23 @@ class qvfsmod():
         self.progress_dialog.show()
         self.sensitivity_thread = DesignAnalysisThread(args_list)
         self.sensitivity_thread.update_progress.connect(self.update_progress_dialog_design)
-        self.sensitivity_thread.start()
+        self.start_parallel_analysis("dlg_base.design_run", "run_design_part_one", self.delete_files_design)
 
     def update_progress_dialog_design(self,data):
         """Method to update progress bar in design paralelization"""
+        if not self.analysis_running: #cancelled
+            return
         self.number_execution +=1
         self.results.append(data[1])
         text = f"Execution {self.number_execution}/{len(self.combinations_design)}\n"
         self.progress_dialog.setLabelText(text)
         self.progress_dialog.setValue(int(self.progress_dialog.maximum()*((self.number_execution / len(self.combinations_design)))))
         QCoreApplication.processEvents()  # Permitir que la interfaz gráfica responda
+        if not self.analysis_running: #Cancel clicked while processing events
+            return
         
         if self.number_execution == len(self.combinations_design):
+            self.analysis_running = False #finished: closing the progress bar must not cancel it
             self.run_design_part_two()
     
     
@@ -8470,7 +8515,7 @@ class qvfsmod():
         self.progress_dialog.show()
         self.sensitivity_thread = SensitivityAnalysisThreadCalibration(args_list)
         self.sensitivity_thread.update_progress.connect(self.update_progress_dialog_sensitivity_calibration)
-        self.sensitivity_thread.start()
+        self.start_parallel_analysis("dlg_calibration_sensitivity_hydrograph.accept", "run_sensitivity_analysis_calibration_part_one", self.delete_files_sensitivity_calibration)
     
     def start_analysis_sensitivity(self):
         """Method to execute the class to paralelization of sensitivity analysis. A class like that 
@@ -8487,7 +8532,7 @@ class qvfsmod():
         self.progress_dialog.show()
         self.sensitivity_thread = SensitivityAnalysisThread(args_list)
         self.sensitivity_thread.update_progress.connect(self.update_progress_dialog_sensitivity)
-        self.sensitivity_thread.start()
+        self.start_parallel_analysis("dlg_base.accept", "run_sensitivity_analysis_part_one", self.delete_files_sensitivity)
     
     def start_analysis_sensitivity_design(self):
         """Method to execute the class to paralelization of sensitivity analysis for design. A class like that 
@@ -8506,11 +8551,13 @@ class qvfsmod():
         self.progress_dialog.show()
         self.sensitivity_thread = SensitivityAnalysisThreadDesign(args_list)
         self.sensitivity_thread.update_progress.connect(self.update_progress_dialog_sensitivity_design)
-        self.sensitivity_thread.start()
+        self.start_parallel_analysis("dlg_base.accept_design", "run_sensitivity_analysis_part_one_design", self.delete_files_sensitivity_design)
     
     
     def update_progress_dialog_sensitivity_design(self,data):
         """Method to update progress bar in sensitivity paralelization for design"""
+        if not self.analysis_running: #cancelled
+            return
         
         self.results.append(data[1])
         
@@ -8519,33 +8566,46 @@ class qvfsmod():
         self.progress_dialog.setLabelText(text)
         self.progress_dialog.setValue(int(self.progress_dialog.maximum()*((self.number_execution / (len(self.param_values)*len(self.buffer_lengths_sensitivity_design))))))
         QCoreApplication.processEvents()  # Permitir que la interfaz gráfica responda
+        if not self.analysis_running: #Cancel clicked while processing events
+            return
         
         if self.number_execution == len(self.param_values)*len(self.buffer_lengths_sensitivity_design):
+            self.analysis_running = False #finished: closing the progress bar must not cancel it
             self.run_sensitivity_analysis_part_two_design()
     
     
     def update_progress_dialog_sensitivity(self,data):
         """Method to update progress bar in sensitivity paralelization"""
+        if not self.analysis_running: #cancelled
+            return
         self.number_execution +=1
         self.results.append(data[1])
         text = f"Execution {self.number_execution}/{len(self.param_values)}\n"
         self.progress_dialog.setLabelText(text)
         self.progress_dialog.setValue(int(self.progress_dialog.maximum()*((self.number_execution / len(self.param_values)))))
         QCoreApplication.processEvents()  # Permitir que la interfaz gráfica responda
+        if not self.analysis_running: #Cancel clicked while processing events
+            return
         
         if self.number_execution == len(self.param_values):
+            self.analysis_running = False #finished: closing the progress bar must not cancel it
             self.run_sensitivity_analysis_part_two()
     
     def update_progress_dialog_sensitivity_calibration(self,data):
         """Method to update progress bar in sensitivity paralelization"""
+        if not self.analysis_running: #cancelled
+            return
         self.number_execution +=1
         self.results.append(data[1])
         text = f"Execution {self.number_execution}/{len(self.param_values)}\n"
         self.progress_dialog.setLabelText(text)
         self.progress_dialog.setValue(int(self.progress_dialog.maximum()*((self.number_execution / len(self.param_values)))))
         QCoreApplication.processEvents()  # Permitir que la interfaz gráfica responda
+        if not self.analysis_running: #Cancel clicked while processing events
+            return
         
         if self.number_execution == len(self.param_values):
+            self.analysis_running = False #finished: closing the progress bar must not cancel it
             self.run_sensitivity_analysis_calibration_part_two()
     
     def start_analysis_uncertainity(self):
@@ -8564,18 +8624,23 @@ class qvfsmod():
         
         self.sensitivity_thread = UncertainityAnalysisThread(args_list)
         self.sensitivity_thread.update_progress.connect(self.update_progress_dialog_uncertainity)
-        self.sensitivity_thread.start()
+        self.start_parallel_analysis("dlg_base.run_uncertainity", "run_uncertainity_analysis_part_one", self.delete_files_uncertainity)
 
     def update_progress_dialog_uncertainity(self,data):
         """Method to update progress bar in uncertainity paralelization"""
+        if not self.analysis_running: #cancelled
+            return
         self.number_execution +=1
         self.results.append(data[1])
         text = f"Execution {self.number_execution}/{len(self.param_values)}\n"
         self.progress_dialog.setLabelText(text)
         self.progress_dialog.setValue(int(self.progress_dialog.maximum()*((self.number_execution / len(self.param_values)))))
         QCoreApplication.processEvents()  # Permitir que la interfaz gráfica responda
+        if not self.analysis_running: #Cancel clicked while processing events
+            return
         
         if self.number_execution == len(self.param_values):
+            self.analysis_running = False #finished: closing the progress bar must not cancel it
             self.run_uncertainity_analysis_part_two()
     
     
@@ -20979,154 +21044,100 @@ def save_results_sensitivity_analysis_calibration(number_execution,core,working_
     return df_conc
     
     
-class DesignAnalysisThread(QThread):
-    """Class to run parallelization of design analysis with QThread so we can se the progress bar"""
+def kill_pool_subprocesses(pool):
+    """Kill the programs (uh, vfsm and the .bat/.sh that call them) started by the processes of the pool.
+    Terminating the pool only stops the Python processes, not the programs they started"""
+    for process in getattr(pool, "_pool", []):
+        try:
+            for child in psutil.Process(process.pid).children(recursive=True):
+                try:
+                    child.kill()
+                except psutil.Error:
+                    pass
+        except psutil.Error:
+            pass
+
+
+class ParallelAnalysisThread(QThread):
+    """Class to run the executions of an analysis in parallel with QThread so we can see the progress bar.
+    Each subclass gives the function executed for each sample. cancel() stops all the executions"""
     update_progress = pyqtSignal(list)
+    worker = None  #function executed in each process
+
     def __init__(self, args_list):
         super().__init__()
         self.args_list = args_list
+        self.cancel_requested = False
+
+    def worker_args(self, i, args):
+        """Arguments given to the worker function"""
+        return (args,)
+
+    def cancel(self):
+        """Called from the GUI when Cancel is clicked. The thread stops the processes in run()"""
+        self.cancel_requested = True
+
     def run(self):
-        with Pool(processes=psutil.cpu_count()) as pool:
+        pool = Pool(processes=psutil.cpu_count())
+        try:
             async_results = [
                 pool.apply_async(
-                    wrapper_design_paralelization,
-                    args=(args,i),
-                    callback=lambda result, idx=i: self.callback(idx, result)  # Cambiado aquí
+                    type(self).worker,
+                    args=self.worker_args(i, args),
+                    callback=lambda result, idx=i: self.callback(idx, result)
                 ) for i, args in enumerate(self.args_list)
             ]
             pool.close()
-            pool.join()  # Espera a que todos los procesos terminen
-            
+            #Wait till all executions finish or Cancel is clicked
+            while not self.cancel_requested and not all(r.ready() for r in async_results):
+                self.msleep(200)
+            if self.cancel_requested:
+                kill_pool_subprocesses(pool)
+                pool.terminate()
+            pool.join()
+
             # Captura y maneja las excepciones
-            for i, async_result in enumerate(async_results):
-                try:
-                    async_result.get()  # Esto lanzará la excepción si ocurrió alguna
-                except Exception as e:                        
-                    print(f"Error en proceso {i}: {e}")
-            
-        
+            if not self.cancel_requested:
+                for i, async_result in enumerate(async_results):
+                    try:
+                        async_result.get()  # Esto lanzará la excepción si ocurrió alguna
+                    except Exception as e:
+                        print(f"Error en proceso {i}: {e}")
+        except Exception:
+            kill_pool_subprocesses(pool)
+            pool.terminate()
+            raise
 
-    def callback(self, execution_num,result):  # Cambiado para recibir solo execution_num
-        self.update_progress.emit([execution_num,result])
-
-
-class SensitivityAnalysisThread(QThread):
-    """Class to run parallelization of sensitivity analysis with QThread so we can se the progress bar"""
-    update_progress = pyqtSignal(list)
-    def __init__(self, args_list):
-        super().__init__()
-        self.args_list = args_list
-    def run(self):
-        with Pool(processes=psutil.cpu_count()) as pool:
-            async_results = [
-                pool.apply_async(
-                    wrapper_sensitivity_paralelization,
-                    args=(args,),
-                    callback=lambda result, idx=i: self.callback(idx, result)  # Cambiado aquí
-                ) for i, args in enumerate(self.args_list)
-            ]
-            pool.close()
-            pool.join()  # Espera a que todos los procesos terminen
-        
-            # Captura y maneja las excepciones
-            for i, async_result in enumerate(async_results):
-                try:
-                    async_result.get()  # Esto lanzará la excepción si ocurrió alguna
-                except Exception as e:
-                    print(f"Error en proceso {i}: {e}")
-        
-
-    def callback(self, execution_num,result):  # Cambiado para recibir solo execution_num
-        self.update_progress.emit([execution_num,result])
-
-class SensitivityAnalysisThreadDesign(QThread):
-    """Class to run parallelization of sensitivity analysis for design with QThread so we can se the progress bar"""
-    update_progress = pyqtSignal(list)
-    def __init__(self, args_list):
-        super().__init__()
-        self.args_list = args_list
-    def run(self):
-        with Pool(processes=psutil.cpu_count()) as pool:
-            async_results = [
-                pool.apply_async(
-                    wrapper_sensitivity_paralelization_design,
-                    args=(args,),
-                    callback=lambda result, idx=i: self.callback(idx, result)  # Cambiado aquí
-                ) for i, args in enumerate(self.args_list)
-            ]
-            pool.close()
-            pool.join()  # Espera a que todos los procesos terminen
-        
-            # Captura y maneja las excepciones
-            for i, async_result in enumerate(async_results):
-                try:
-                    async_result.get()  # Esto lanzará la excepción si ocurrió alguna
-                except Exception as e:
-                    print(f"Error en proceso {i}: {e}")
-        
-
-    def callback(self, execution_num,result):  # Cambiado para recibir solo execution_num
-        self.update_progress.emit([execution_num,result])
+    def callback(self, execution_num, result):
+        if not self.cancel_requested:
+            self.update_progress.emit([execution_num, result])
 
 
-class SensitivityAnalysisThreadCalibration(QThread):
-    """Class to run parallelization of sensitivity analysis for calibration with QThread so we can se the progress bar"""
-    update_progress = pyqtSignal(list)
-    def __init__(self, args_list):
-        super().__init__()
-        self.args_list = args_list
-    def run(self):
-        with Pool(processes=psutil.cpu_count()) as pool:
-            async_results = [
-                pool.apply_async(
-                    wrapper_sensitivity_paralelization_calibration,
-                    args=(args,),
-                    callback=lambda result, idx=i: self.callback(idx, result)  # Cambiado aquí
-                ) for i, args in enumerate(self.args_list)
-            ]
-            pool.close()
-            pool.join()  # Espera a que todos los procesos terminen
-        
-            # Captura y maneja las excepciones
-            for i, async_result in enumerate(async_results):
-                try:
-                    async_result.get()  # Esto lanzará la excepción si ocurrió alguna
-                except Exception as e:
-                    print(f"Error en proceso {i}: {e}")
-        
+class DesignAnalysisThread(ParallelAnalysisThread):
+    """Parallelization of design analysis"""
+    worker = wrapper_design_paralelization
+    def worker_args(self, i, args):
+        return (args, i)
 
-    def callback(self, execution_num,result):  # Cambiado para recibir solo execution_num
-        self.update_progress.emit([execution_num,result])
 
-class UncertainityAnalysisThread(QThread):
-    """Class to run parallelization of uncertainity analysis with QThread so we can se the progress bar"""
-    update_progress = pyqtSignal(list)
-    def __init__(self, args_list):
-        super().__init__()
-        self.args_list = args_list
-    def run(self):
-        with Pool(processes=psutil.cpu_count()) as pool:
-            async_results = [
-                pool.apply_async(
-                    wrapper_uncertainity_paralelization,
-                    args=(args,),
-                    callback=lambda result, idx=i: self.callback(idx, result)  # Cambiado aquí
-                ) for i, args in enumerate(self.args_list)
-            ]
-            pool.close()
-            pool.join()  # Espera a que todos los procesos terminen
-            
-            # Captura y maneja las excepciones
-            for i, async_result in enumerate(async_results):
-                try:
-                    async_result.get()  # Esto lanzará la excepción si ocurrió alguna
-                except Exception as e:
-                    print(f"Error en proceso {i}: {e}")
-            
-        
+class SensitivityAnalysisThread(ParallelAnalysisThread):
+    """Parallelization of sensitivity analysis"""
+    worker = wrapper_sensitivity_paralelization
 
-    def callback(self, execution_num,result):  # Cambiado para recibir solo execution_num
-        self.update_progress.emit([execution_num,result])
+
+class SensitivityAnalysisThreadDesign(ParallelAnalysisThread):
+    """Parallelization of sensitivity analysis for design (design with uncertainty)"""
+    worker = wrapper_sensitivity_paralelization_design
+
+
+class SensitivityAnalysisThreadCalibration(ParallelAnalysisThread):
+    """Parallelization of sensitivity analysis for calibration (identifiability)"""
+    worker = wrapper_sensitivity_paralelization_calibration
+
+
+class UncertainityAnalysisThread(ParallelAnalysisThread):
+    """Parallelization of uncertainty analysis"""
+    worker = wrapper_uncertainity_paralelization
 
 if __name__ == "__main__":
     try:
